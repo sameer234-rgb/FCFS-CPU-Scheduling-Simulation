@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>FCFS CPU Scheduling Simulator</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="page">
+
+  <header class="top">
+    <div class="top-row">
+      <div class="top-copy">
+        <span class="eyebrow">Operating Systems Lab</span>
+        <h1>FCFS CPU scheduling</h1>
+        <div class="accent-rule" aria-hidden="true"></div>
+      </div>
+      <div class="audio-controls">
+        <button type="button" id="soundBtn" class="sound-btn" aria-pressed="true" title="Toggle sound effects (M)">
+          <span class="sound-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path class="spk" d="M11 5 6 9H2v6h4l5 4V5z"/>
+              <path class="wave wave-1" d="M15.54 8.46a5 5 0 0 1 0 7.07"/>
+              <path class="wave wave-2" d="M19.07 4.93a10 10 0 0 1 0 14.14"/>
+              <path class="slash" d="m23 9-6 6M17 9l6 6"/>
+            </svg>
+          </span>
+          <span id="soundLabel">Sound on</span>
+        </button>
+        <select id="soundPack" class="sound-pack" aria-label="Sound pack" title="Sound style">
+          <option value="studio">Studio</option>
+          <option value="glass">Glass</option>
+          <option value="zen">Zen</option>
+        </select>
+        <label class="vol-wrap" title="Sound volume">
+          <span class="sr">Volume</span>
+          <input type="range" id="volSlider" min="0" max="100" value="85" aria-label="Sound volume">
+          <span id="volVal" class="num vol-val">85%</span>
+        </label>
+      </div>
+    </div>
+    <p class="lead">First come, first served. The CPU picks processes in the order they arrive, and a process keeps the CPU until it finishes. Edit the table, hover any process to trace it across lanes, then press play or step through one time unit at a time.</p>
+    <details class="how">
+      <summary>Formulas used</summary>
+      <div class="how-body">
+        <p><b>Completion time (CT)</b> is when the process finishes.<br>
+        <b>Turnaround time (TAT)</b> = CT &minus; arrival time<br>
+        <b>Waiting time (WT)</b> = TAT &minus; burst time<br>
+        <b>Response time (RT)</b> = start &minus; arrival time <em>(equals WT in non-preemptive FCFS)</em></p>
+      </div>
+    </details>
+  </header>
+
+  <section class="inputs card" aria-labelledby="h-proc">
+    <div class="head">
+      <h2 id="h-proc">Processes</h2>
+      <span class="count num" id="procCount"></span>
+    </div>
+    <div class="table-wrap">
+      <table class="input-table">
+        <thead><tr><th>Name</th><th>Arrival</th><th>Burst</th><th><span class="sr">Remove</span></th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+    <p id="error" class="error" role="alert"></p>
+    <div class="tools">
+      <button type="button" id="addBtn">Add process</button>
+      <button type="button" id="randomBtn">Random set</button>
+      <label class="preset">Example
+        <select id="preset">
+          <option value="">Choose&hellip;</option>
+          <option value="classic">Textbook (3 processes)</option>
+          <option value="convoy">Convoy effect</option>
+          <option value="idle">CPU idle gap</option>
+          <option value="tie">Same arrival time</option>
+        </select>
+      </label>
+    </div>
+  </section>
+
+  <section class="machine card" aria-labelledby="h-machine">
+    <div class="head">
+      <h2 id="h-machine">What the CPU is doing</h2>
+      <div class="clock-wrap">
+        <span class="status-pill" id="statusPill">Ready</span>
+        <div class="clock">time <strong id="clock" class="num">0</strong></div>
+      </div>
+    </div>
+
+    <div class="later">
+      <span class="lane-label">Not arrived yet</span>
+      <div id="laterList" class="chips"></div>
+    </div>
+
+    <div class="flow">
+      <div class="lane queue-lane">
+        <span class="lane-label">Ready queue <em>(front is on the right)</em></span>
+        <div id="readyList" class="chips queue"></div>
+      </div>
+      <div class="lane cpu-lane">
+        <span class="lane-label">CPU</span>
+        <div id="cpu" class="cpu idle">
+          <div class="cpu-top">
+            <strong id="cpuName">Idle</strong>
+            <span class="cpu-badge num" id="cpuBadge"></span>
+          </div>
+          <span id="cpuNote">Nothing to run</span>
+          <div class="bar"><i id="cpuBar"></i></div>
+        </div>
+      </div>
+      <div class="lane done-lane">
+        <span class="lane-label">Finished</span>
+        <div id="doneList" class="chips"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="chart card" aria-labelledby="h-gantt">
+    <div class="head">
+      <h2 id="h-gantt">Gantt chart</h2>
+      <div class="chart-meta">
+        <span class="legend"><i class="sw run"></i>ran <i class="sw idle"></i>CPU idle <i class="sw tri"></i>arrival</span>
+        <span class="hint">Click chart to jump</span>
+      </div>
+    </div>
+    <div class="gantt-scroll" id="ganttScroll">
+      <div class="gantt" id="gantt">
+        <div class="track" id="track" title="Click to jump to a time unit"></div>
+        <div class="axis" id="axis"></div>
+        <div class="arrivals" id="arrivals"></div>
+        <div class="cursor" id="cursor"></div>
+      </div>
+    </div>
+
+    <div class="transport">
+      <button type="button" id="restartBtn">Restart</button>
+      <button type="button" id="backBtn">Back</button>
+      <button type="button" id="playBtn" class="primary">Play</button>
+      <button type="button" id="stepBtn">Step</button>
+      <input type="range" id="scrub" min="0" max="0" value="0" aria-label="Simulation time">
+      <label class="speed">Speed
+        <select id="speed">
+          <option value="1000">Slow</option>
+          <option value="600" selected>Normal</option>
+          <option value="250">Fast</option>
+          <option value="90">Very fast</option>
+        </select>
+      </label>
+    </div>
+    <p id="caption" class="caption" aria-live="polite"></p>
+    <p class="keys">Keyboard: <kbd>Space</kbd> plays or pauses, <kbd>&larr;</kbd> and <kbd>&rarr;</kbd> step, <kbd>M</kbd> toggles sound.</p>
+  </section>
+
+  <section class="results card" aria-labelledby="h-res">
+    <div class="res-main">
+      <div class="head res-head">
+        <h2 id="h-res">Results</h2>
+        <span class="progress-tag num" id="doneCount">0 / 0 done</span>
+      </div>
+      <div class="table-wrap">
+        <table class="result-table">
+          <thead><tr><th>Process</th><th>Arrival</th><th>Burst</th><th>Start</th><th>CT</th><th>TAT</th><th>WT</th></tr></thead>
+          <tbody id="resRows"></tbody>
+        </table>
+      </div>
+      <dl class="stats" id="statsGrid">
+        <div><dt>Average turnaround</dt><dd id="avgTat" class="num">&ndash;</dd></div>
+        <div><dt>Average waiting</dt><dd id="avgWt" class="num">&ndash;</dd></div>
+        <div><dt>CPU utilization</dt><dd id="util" class="num">&ndash;</dd></div>
+        <div><dt>Throughput</dt><dd id="thru" class="num">&ndash;</dd></div>
+      </dl>
+      <p id="insight" class="insight"></p>
+    </div>
+    <div class="res-log">
+      <div class="head res-head">
+        <h2>Event log</h2>
+        <span class="count num" id="eventCount">0</span>
+      </div>
+      <ol id="log" class="log"></ol>
+    </div>
+  </section>
+
+  <footer>Operating Systems &middot; FCFS CPU scheduling simulation</footer>
+</div>
+<script src="script.js"></script>
+</body>
+</html>
